@@ -21,10 +21,11 @@ from lib.deconvolution import (TINY, fiddle, hf_line_rate, integral, measure_pea
                                write_fids)
 
 GREY, BLUE = "0.55", (0.4, 0.6, 0.85)
-LABEL = {"fiddle": "FIDDLE", "phase_only": "phase-only", "rcrd_complex": "RCRD complex", "rcrd_phase": "RCRD phase only"}
+LABEL = {"fiddle": "FIDDLE", "fiddle_ph": "FIDDLE, phase 0/1 and baseline fitted", "fiddle_ph_raw": "FIDDLE, phase 0/1 and baseline fitted, no floor / gain cap / taper", "phase_only": "phase-only", "rcrd_complex": "RCRD complex", "rcrd_phase": "RCRD phase only"}
 LABEL.update({k + "_hf": v + ", HF width" for k, v in list(LABEL.items())})
 BASE_KEYS = ["fiddle", "phase_only", "rcrd_complex", "rcrd_phase"]
 _HF = {}
+RAW_FIDDLE = {"floor_fraction": 0.0, "max_gain": 0.0, "taper": False}
 
 
 def style(plt):
@@ -60,6 +61,36 @@ def is_hf(key: str) -> bool:
     return key.endswith("_hf")
 
 
+def published_pairs(base, name30: str, name150: str, col: str = "R1_fit"):
+    """Published per-peak fits (data/experimental/fitting; table names in config.json -> fitting -> tables), 150 ms against 30 ms, built exactly as the paper's scripts
+    (experimental/original_scripts/figure.py, both_r1_correlations.py): successful fits only, median per (field rounded to 1e-6 T, group, window, peak, n), merge on those keys.
+    For the 30 ms deep-learning predictions the paper uses the 'fixed' R1 (columns R1_fit_fixed of that file, placed into the layout of the 150 ms table = "predicted_30ms_fix").
+    Columns: window, 30 ms, 150 ms."""
+    import pandas as pd
+    from lib.common import EXTRA_COLS
+    from lib.fit_paths import T
+
+    norm = lambda s: s.astype(str).str.strip().str.lower().str.replace(r"\s+", " ", regex=True)
+    keys = ["field_key", "group_norm", "window_norm", "peak_norm", "n"]
+
+    def load(df, tag):
+        if "success" in df.columns:
+            df = df[df["success"] == 1]
+        df = df.assign(group_norm=norm(df["group"]), window_norm=norm(df["window"]), peak_norm=norm(df["peak_label"]), n=df["n"].astype(int), field_key=np.round(df["field_T"], 6))
+        return df.groupby(keys, as_index=False).agg({col: "median"}).rename(columns={col: tag})
+
+    d30 = pd.read_csv(Path(base) / T(name30))
+    if name30 == "predicted_30ms" and col == "R1_fit" and EXTRA_COLS[0] in d30.columns:
+        fix = pd.read_csv(Path(base) / T("predicted_150ms"))
+        if len(fix) != len(d30):
+            raise SystemExit("predicted_30ms and predicted_150ms tables have different lengths: cannot build the paper's 'fixed' table")
+        fix["R1_fit"] = d30[EXTRA_COLS[0]].values
+        d30 = fix
+    m = load(d30, "v30").merge(load(pd.read_csv(Path(base) / T(name150)), "v150"), on=keys)
+    m = m[np.isfinite(m.v30) & np.isfinite(m.v150) & (m.v30 > 0) & (m.v150 > 0)]
+    return pd.DataFrame({"window": m.window_norm, "30 ms": m.v30, "150 ms": m.v150}).reset_index(drop=True)
+
+
 def mdir(cfg: dict, key: str) -> Path:
     return Path(cfg["out_dir"]) / key
 
@@ -93,7 +124,7 @@ def resolve_lambda(cfg: dict, key: str):
 
 def make_reference(key, fid, axis, cfg, hf=None):
     return prepare_reference(fid, axis, cfg["reference_peak"], cfg["snr_min"], cfg["target_broadening_hz"], cfg["snr_warn"], cfg["misfit_warn"], cfg["edge_warn"],
-                             hf["rate"] if (is_hf(key) and hf) else None)
+                             hf["rate"] if (is_hf(key) and hf) else None, phase1=key.startswith("fiddle_ph") or bool(cfg.get("fit_phase1_baseline")), baseline=key.startswith("fiddle_ph") or bool(cfg.get("fit_phase1_baseline")))
 
 
 def correct(key, fid, axis, cfg, lam=None, hf=None):
@@ -102,7 +133,9 @@ def correct(key, fid, axis, cfg, lam=None, hf=None):
         raise ValueError("HF width needed: pass hf=hf_line(...)")
     ref = make_reference(key, fid, axis, cfg, hf)
     base, p = key.removesuffix("_hf"), cfg["methods"]
-    if base == "fiddle":
+    if base == "fiddle_ph_raw":
+        return fiddle(fid, ref, **RAW_FIDDLE), ref          # textbook C = ideal / measured, nothing added
+    if base in ("fiddle", "fiddle_ph"):
         return fiddle(fid, ref, **p["fiddle"]), ref
     if base == "phase_only":
         return phase_only(fid, ref, axis.t, **p["phase_only"]), ref
@@ -111,7 +144,9 @@ def correct(key, fid, axis, cfg, lam=None, hf=None):
 
 
 def settings_of(key, cfg, lam):
-    p = dict(cfg["methods"]["rcrd" if key.startswith("rcrd") else key.removesuffix("_hf")])
+    p = dict(cfg["methods"]["rcrd" if key.startswith("rcrd") else ("fiddle" if key.startswith("fiddle") else key.removesuffix("_hf"))])
+    if key == "fiddle_ph_raw":
+        p.update(RAW_FIDDLE)
     if lam is not None:
         p["lambda0"] = lam
     return p

@@ -93,26 +93,57 @@ def envelope(p, t) -> np.ndarray:
     return np.abs(p[0]) * np.exp(-p[3] * t)
 
 
-def fit_ideal_line(fid, axis: Axis, mask, doublet: bool = False, fixed_rate: float | None = None):
+def ideal_cut(p, axis: Axis, mask) -> np.ndarray:
+    """The ideal line cut out of the spectral window. If p has a sixth entry ph1 (rad/Hz), the line also carries a first-order phase ph1 * (f - f0) across the window."""
+    t = axis.t
+    if len(p) <= 5 or p[5] == 0:
+        return cut_out(line(p, t), mask)
+    spec = to_spectrum(line(p, t)) * np.exp(1j * p[5] * (axis.hz - p[2]))
+    return to_fid(np.where(mask, spec, 0.0))
+
+
+def fit_ideal_line(fid, axis: Axis, mask, doublet: bool = False, fixed_rate: float | None = None, phase1: bool = False, baseline: bool = False):
     """Fit the ideal line to the cut-out peak. fixed_rate (1/s) keeps the decay rate fixed (e.g. from the high-field spectrum).
+    phase1=True also fits a first-order phase ph1 (rad/Hz, across the window) besides the zero-order phase; the parameters are then
+    [amplitude, phase0, frequency, rate, J (0 for a singlet), ph1].
+    baseline=True also fits a complex offset and slope (a straight baseline, real and imaginary) of the spectrum under the window, and subtracts it from
+    the returned measured cut-out, so slowly varying background does not distort the start of the reference.
     Returns (parameters, measured cut-out, fitted cut-out, relative misfit)."""
     from scipy.optimize import least_squares
 
-    t = axis.t
     measured = cut_out(fid, mask)
     k = int(np.argmax(np.abs(np.where(mask, to_spectrum(fid), 0.0))))
     start = [np.abs(measured[:20]).mean(), float(np.angle(measured[:20].mean())), float(axis.hz[k]), 3.0] + ([7.0] if doublet else [])
     if fixed_rate is not None:
         start = start[:3] + start[4:]
-    full = lambda q: np.insert(q, 3, fixed_rate) if fixed_rate is not None else q
+    start = start + ([0.0] if phase1 else [])
+    scale = [abs(start[0]), 1.0, 1.0] + ([] if fixed_rate is not None else [1.0]) + ([1.0] if doublet else []) + ([0.01] if phase1 else [])
+    nb = 4 if baseline else 0
+    if baseline:
+        sp = np.abs(np.where(mask, to_spectrum(fid), 0.0)).max()
+        start, scale = start + [0.0] * 4, scale + [0.01 * sp, 0.01 * sp, 0.01 * sp / 10, 0.01 * sp / 10]
+
+    def bl(b, f0):
+        return to_fid(np.where(mask, (b[0] + 1j * b[1]) + (b[2] + 1j * b[3]) * (axis.hz - f0), 0.0)) if baseline else 0.0
+
+    def full(q):
+        q = q[:len(q) - nb]
+        q = np.insert(q, 3, fixed_rate) if fixed_rate is not None else np.asarray(q)
+        if not phase1:
+            return q
+        core, ph1 = q[:-1], q[-1]
+        return np.r_[core if doublet else np.r_[core, 0.0], ph1]
 
     def residual(q):
-        e = cut_out(line(full(q), t), mask) - measured
+        pp = full(q)
+        e = ideal_cut(pp, axis, mask) + (bl(q[-4:], pp[2]) if baseline else 0.0) - measured
         return np.r_[e.real, e.imag]
 
-    scale = [abs(start[0]), 1.0, 1.0] + ([] if fixed_rate is not None else [1.0]) + ([1.0] if doublet else [])
-    p = full(least_squares(residual, start, x_scale=scale).x)
-    ideal = cut_out(line(p, t), mask)
+    q = least_squares(residual, start, x_scale=scale).x
+    p = full(q)
+    ideal = ideal_cut(p, axis, mask)
+    if baseline:
+        measured = measured - bl(q[-4:], p[2])
     return p, measured, ideal, float(np.linalg.norm(ideal - measured) / np.linalg.norm(measured))
 
 
@@ -134,14 +165,14 @@ class Reference:
 
 
 def prepare_reference(fid, axis: Axis, ref_cfg: dict, snr_min=5.0, target_broadening_hz=0.0, snr_warn=20.0, misfit_warn=0.3, edge_warn=0.1,
-                      fixed_rate: float | None = None) -> Reference:
+                      fixed_rate: float | None = None, phase1: bool = False, baseline: bool = False) -> Reference:
     t = axis.t
     mask = peak_window(fid, axis, ref_cfg["search_ppm"], ref_cfg["half_width_ppm"])
-    params, measured, ideal, misfit = fit_ideal_line(fid, axis, mask, ref_cfg.get("doublet", False), fixed_rate)
+    params, measured, ideal, misfit = fit_ideal_line(fid, axis, mask, ref_cfg.get("doublet", False), fixed_rate, phase1, baseline)
     if target_broadening_hz:
         p = np.array(params, dtype=float)
         p[3] += np.pi * target_broadening_hz
-        ideal = cut_out(line(p, t), mask)
+        ideal = ideal_cut(p, axis, mask)
     amp = envelope(params, t)
     quiet = amp < 0.01 * amp.max()
     if quiet.sum() < 50:
