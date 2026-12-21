@@ -3,7 +3,7 @@
 
     python 7_export_all_figures.py [--experiment 300] [--delay 0] [--dest ~/Desktop/fiddle_figures]
 
-Files: 1_ whole spectrum at several y zooms; 2_ baseline zoom region by region; 3_ every relaxation delay stacked; 4_ peak zooms.
+Files: 1_ whole spectrum at several y zooms; 2_ baseline zoom region by region; 3_ every relaxation delay stacked; 4_ peak zooms; 5_ kernel in the frequency domain (magnitude, phase).
 """
 import sys
 from pathlib import Path
@@ -107,4 +107,27 @@ if __name__ == "__main__":
         draw(a, ppm[s], b[s] / h, c[s] / h, (ppm[i] + half, ppm[i] - half), (-0.25, 1.1))
     axs.flat[0].legend(frameon=False, fontsize=6, loc="upper left")
     save(fig, f"4_peak_zooms_{tag}")
+    # 5. kernel C(t) in the frequency domain, region by region like figure 2 (magnitude and phase, two y views each)
+    res, _ = correct(key, data[args.delay], axis, cfg, lam)
+    ck = to_spectrum(res["correction"])
+    mag, ph = np.abs(ck), np.angle(ck)
+    views = {"magnitude": ("|C(f)|", mag, ((0, 1.05 * mag.max()), (0, 0.02 * mag.max()))),
+             "phase": ("phase of C(f) (rad)", ph, ((-np.pi, np.pi), None))}
+    for name, (yl, y, lims) in views.items():
+        fig, axs = plt.subplots(len(REGIONS), 2, figsize=(11, 2.2 * len(REGIONS)), layout="constrained")
+        for row, (n, hi_ppm, lo_ppm) in zip(axs, REGIONS):
+            for j, a in enumerate(row):
+                if name == "phase" and j == 1:
+                    sel = (ppm <= hi_ppm) & (ppm >= lo_ppm)
+                    yy = np.unwrap(ph[np.argsort(ppm)])[np.argsort(np.argsort(ppm))]
+                    a.plot(ppm, yy, color="#4c72b0", lw=0.8)
+                    a.set(xlim=(hi_ppm, lo_ppm), ylim=(yy[sel].min() - 0.1, yy[sel].max() + 0.1))
+                else:
+                    a.plot(ppm, y, color="#4c72b0", lw=0.8)
+                    a.set(xlim=(hi_ppm, lo_ppm), ylim=lims[j])
+                a.axhline(0, color="0.7", lw=0.5)
+                a.set_ylabel(n.replace("_", " ") if j == 0 else "", fontsize=7)
+        axs[0, 0].set_title(yl + (" (full range)" if name == "magnitude" else " (wrapped)"), fontsize=8)
+        axs[0, 1].set_title(yl + (" (2 % of max)" if name == "magnitude" else " (unwrapped, autoscaled)"), fontsize=8)
+        save(fig, f"5_kernel_{name}_by_region_{tag}")
     print("done:", dest)
