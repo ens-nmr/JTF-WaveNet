@@ -21,6 +21,7 @@ PEAKS = ["singlet_7p79", "singlet_7p31", "alanine_doublet_1p47"]
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=None)
+    ap.add_argument("--keys", nargs="+", default=None, help="approaches to include, e.g. --keys fiddle_ph (default: the standard set)")
     ap.add_argument("--no-show", action="store_true")
     ap.add_argument("--no-save", action="store_true")
     args = ap.parse_args()
@@ -30,7 +31,7 @@ def main():
 
     style(plt)
     cfg = config(args)
-    keys = [k for b in BASE_KEYS for k in (b, b + "_hf")]
+    keys = args.keys or [k for b in BASE_KEYS for k in (b, b + "_hf")]
     rows, raw_done = [], False
     for key in keys:
         chk, r1 = newest(mdir(cfg, key), "check_*/check.csv"), newest(mdir(cfg, key), "r1_*/r1_table.csv")

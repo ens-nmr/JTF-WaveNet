@@ -19,7 +19,8 @@ from lib.deconvolution import read_fids, to_spectrum
 from lib.deconvolution import measure_peak
 
 KEYS = ["fiddle", "fiddle_hf", "phase_only", "rcrd_complex", "rcrd_phase"]
-TITLE = {"fiddle": "FIDDLE", "fiddle_hf": "FIDDLE, HF width", "phase_only": "Phase-only", "rcrd_complex": "RCRD complex", "rcrd_phase": "RCRD phase only"}
+TITLE = {"fiddle": "FIDDLE", "fiddle_hf": "FIDDLE, HF width", "phase_only": "Phase-only", "rcrd_complex": "RCRD complex", "rcrd_phase": "RCRD phase only",
+         "fiddle_ph": "FIDDLE, phase 0/1 + baseline fitted"}
 COL_MEAS = (0.4, 0.75, 0.4)       # green: measured / before   (as in the main text)
 COL_FIT = (0.6, 0.4, 0.85)        # purple: fit / after
 GREY = "0.6"
@@ -42,6 +43,8 @@ def main():
     ap.add_argument("--experiment", type=int, default=300)
     ap.add_argument("--delay", type=int, default=0, help="relaxation delay index (0-7); 0 = 0.003 s, the full spectrum")
     ap.add_argument("--tmax", type=float, default=0.5, help="time axis of the kernel panels, s")
+    ap.add_argument("--keys", nargs="+", default=None, help="approaches to include, e.g. --keys fiddle_ph (default: the standard set)")
+    ap.add_argument("--phase1-baseline", action="store_true", help="fit the first-order phase and a straight baseline in the reference Lorentzian for ALL approaches")
     ap.add_argument("--no-show", action="store_true")
     ap.add_argument("--no-save", action="store_true")
     args = ap.parse_args()
@@ -51,11 +54,12 @@ def main():
 
     set_style(plt)
     cfg = config(args)
+    cfg["fit_phase1_baseline"] = args.phase1_baseline or bool(cfg.get("fit_phase1_baseline"))
     _, data, axis = read_fids(Path(cfg["fids_dir"]) / f"vd{args.experiment}" / cfg["fid_name"])
     fid, t, ppm = data[args.delay], axis.t, axis.ppm
     hf = hf_line(cfg, cfg["fids_dir"])
     res, ref = {}, {}
-    for k in KEYS:
+    for k in (args.keys or KEYS):
         try:
             lam = resolve_lambda(cfg, k)
         except SystemExit:
@@ -71,7 +75,7 @@ def main():
     lines = [f"experiment {args.experiment}, delay index {args.delay}; most intense peak at {p0:.2f} ppm; HF line width {hf['width_hz']:.2f} Hz"]
 
     # ------------------------------------------------------------------ figure A: reference line and kernel
-    figA, axs = plt.subplots(n, 3, figsize=(7.0, 1.25 * n + 0.2), layout="constrained")
+    figA, axs = plt.subplots(n, 3, figsize=(7.0, 1.25 * n + 0.2), layout="constrained", squeeze=False)
     figA.set_constrained_layout_pads(w_pad=0.02, h_pad=0.02, wspace=0.03, hspace=0.03)
     for i, (k, r) in enumerate(res.items()):
         rf = ref[k]
@@ -115,7 +119,7 @@ def main():
                      f"1.47 ppm doublet misfit {100 * mb['misfit']:.0f} -> {100 * ma['misfit']:.0f} %, integral {100 * (ma['integral'] / mb['integral'] - 1):+.1f} %")
 
     # ------------------------------------------------------------------ figure B: whole spectrum and baseline
-    figB, axs = plt.subplots(n, 2, figsize=(7.0, 1.2 * n + 0.2), layout="constrained", gridspec_kw={"width_ratios": [2.4, 1]})
+    figB, axs = plt.subplots(n, 2, figsize=(7.0, 1.2 * n + 0.2), layout="constrained", squeeze=False, gridspec_kw={"width_ratios": [2.4, 1]})
     figB.set_constrained_layout_pads(w_pad=0.02, h_pad=0.02, wspace=0.03, hspace=0.03)
     for i, (k, r) in enumerate(res.items()):
         after = to_spectrum(r["corrected"])
