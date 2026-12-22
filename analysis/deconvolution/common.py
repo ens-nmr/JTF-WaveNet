@@ -88,7 +88,30 @@ def published_pairs(base, name30: str, name150: str, col: str = "R1_fit"):
         d30 = fix
     m = load(d30, "v30").merge(load(pd.read_csv(Path(base) / T(name150)), "v150"), on=keys)
     m = m[np.isfinite(m.v30) & np.isfinite(m.v150) & (m.v30 > 0) & (m.v150 > 0)]
-    return pd.DataFrame({"window": m.window_norm, "30 ms": m.v30, "150 ms": m.v150}).reset_index(drop=True)
+    return pd.DataFrame({"window": m.window_norm, "30 ms": m.v30, "150 ms": m.v150, "field_key": m.field_key, "peak": m.peak_norm}).reset_index(drop=True)
+
+
+def peakfit_pairs(cfg: dict, key: str, base, what: str = "R1"):
+    """Per-peak fit of the corrected spectra (figures/8_peak_fit_r1.py) as window / 30 ms / 150 ms / field_key / peak; None if not run.
+    field_key = the field (rounded as in the published tables) of experiment first+field_index."""
+    import pandas as pd
+    from lib.fit_paths import T
+
+    f = mdir(cfg, key) / "peakfit_r1.csv"
+    if not f.is_file():
+        return None
+    d = pd.read_csv(f)
+    raw = pd.read_csv(Path(base) / T("raw_30ms"))
+    fld = raw.drop_duplicates("exp").set_index("exp")["field_T"].round(6)
+    d = d[(d[f"{what}_30"] > 0) & (d[f"{what}_150"] > 0)]
+    return pd.DataFrame({"window": d.window.values, "30 ms": d[f"{what}_30"].values, "150 ms": d[f"{what}_150"].values,
+                         "field_key": (cfg["experiments"][0] + d.field_index).map(fld).values, "peak": d.peak.str.lower().values})
+
+
+def same_points(pub, pf):
+    """The published pairs restricted to the peak/field points that exist in the per-peak fit pf (same points in every panel)."""
+    k = set(zip(pf.field_key.round(6), pf.peak))
+    return pub[[(a, b) in k for a, b in zip(pub.field_key.round(6), pub.peak)]].reset_index(drop=True)
 
 
 def mdir(cfg: dict, key: str) -> Path:

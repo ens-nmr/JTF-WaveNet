@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import BLUE, LABEL, config, mdir, newest, published_pairs, style
+from common import BLUE, LABEL, config, mdir, newest, peakfit_pairs, published_pairs, same_points, style
 from lib.common import load_cfg, new_dir
 
 KEYS = ["fiddle", "fiddle_hf", "phase_only", "rcrd_complex", "rcrd_phase"]
@@ -39,21 +39,27 @@ def main():
 
     style(plt)
     cfg = config(args)
-    tables = {}
+    base = Path(load_cfg("fitting", args.config)["fit_results_dir"])
+    tables, peakfit = {}, {}
     for k in (args.keys or KEYS):
+        pf = peakfit_pairs(cfg, k, base)                    # per-peak fit of the corrected spectra (8_peak_fit_r1.py): same kind of R1 as the published fits
+        if pf is not None:
+            peakfit[k] = pf
+            continue
         f = newest(mdir(cfg, k), "r1_*/r1_table.csv")
         if f is None:
             print(f"[SKIP] {k}: step 4 not run")
         else:
             tables[k] = pd.read_csv(f)
-    if not tables:
-        raise SystemExit("no r1_table.csv found")
+    if not tables and not peakfit:
+        raise SystemExit("no r1_table.csv or peakfit_r1.csv found")
     panels = []
     if not args.no_dl:
-        base = Path(load_cfg("fitting", args.config)["fit_results_dir"])
-        panels += [("dl_pub", "Deep learning", published_pairs(base, "predicted_30ms", "predicted_150ms")),
-                   ("raw_pub", "No correction", published_pairs(base, "raw_30ms", "raw_150ms"))]
-    panels += [(k, "FIDDLE", pairs(t, "corrected")) for k, t in tables.items()]
+        ref = next(iter(peakfit.values()), None)               # same peak/field points in every panel
+        same = (lambda d: same_points(d, ref)) if ref is not None else (lambda d: d)
+        panels += [("dl_pub", "Deep learning", same(published_pairs(base, "predicted_30ms", "predicted_150ms"))),
+                   ("raw_pub", "No correction", same(published_pairs(base, "raw_30ms", "raw_150ms")))]
+    panels += [(k, "FIDDLE", pairs(t, "corrected")) for k, t in tables.items()] + [(k, "FIDDLE", p) for k, p in peakfit.items()]
     windows = sorted(set().union(*[set(p["window"]) for _, _, p in panels]))
     col = dict(zip(windows, COLORS * 2))
     allr = np.concatenate([p[c].to_numpy() for _, _, p in panels for c in ("30 ms", "150 ms")])
