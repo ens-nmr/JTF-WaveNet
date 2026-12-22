@@ -10,10 +10,13 @@ The record is one 7.4 GB zip. Only the files you ask for are fetched (HTTP range
 Existing files are skipped. Everything else the analysis needs (network arrays, fit results, organized FIDs) is already in this repository.
 """
 import argparse
+import http.client
 import io
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -22,12 +25,30 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = "raw_experimental_data"
 
 
+def fetch(request, read_response):
+    """Retry transient failures, including timeouts while reading the body."""
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response:
+                return read_response(response)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+                if exc.code not in (408, 429, 500, 502, 503, 504):
+                    raise
+            if attempt == 5:
+                raise
+            delay = 2 ** (attempt + 1)
+            print(f"{exc}. Retrying in {delay}s ({attempt + 1}/5)", file=sys.stderr)
+            time.sleep(delay)
+
+
 class RemoteFile(io.RawIOBase):
     """Read-only, seekable view of a URL using range requests."""
 
     def __init__(self, url):
         self.url, self.pos = url, 0
-        self.size = int(urllib.request.urlopen(urllib.request.Request(url, method="HEAD")).headers["Content-Length"])
+        self.size = fetch(urllib.request.Request(url, method="HEAD"), lambda r: int(r.headers["Content-Length"]))
 
     def seekable(self): return True
     def readable(self): return True
@@ -42,7 +63,16 @@ class RemoteFile(io.RawIOBase):
         if self.pos > end:
             return 0
         req = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{end}"})
-        data = urllib.request.urlopen(req).read()
+        def read_range(response):
+            if response.status != 206:
+                raise ValueError("Zenodo did not honor the byte range request")
+            data = response.read()
+            expected = end - self.pos + 1
+            if len(data) < expected:
+                raise http.client.IncompleteRead(data, expected - len(data))
+            return data
+
+        data = fetch(req, read_range)
         buf[:len(data)] = data
         self.pos += len(data)
         return len(data)
@@ -50,7 +80,7 @@ class RemoteFile(io.RawIOBase):
 
 def open_zip():
     import zipfile
-    meta = json.load(urllib.request.urlopen(f"https://zenodo.org/api/records/{RECORD}"))
+    meta = fetch(f"https://zenodo.org/api/records/{RECORD}", json.load)
     f = meta["files"][0]
     print(f"Zenodo {RECORD}: {f['key']} ({f['size'] / 1e9:.1f} GB), reading its index ...")
     return zipfile.ZipFile(io.BufferedReader(RemoteFile(f["links"]["self"]), 1 << 22))
@@ -67,9 +97,11 @@ def extract(z, members, dest_of):
         if out.exists() and out.stat().st_size == m.file_size:
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
-        with z.open(m) as src, open(out, "wb") as dst:
+        partial = out.with_name(out.name + ".part")
+        with z.open(m) as src, partial.open("wb") as dst:
             while chunk := src.read(1 << 22):
                 dst.write(chunk)
+        partial.replace(out)
         print(f"  {done / total:4.0%}  {out.relative_to(ROOT)}", flush=True)
 
 
