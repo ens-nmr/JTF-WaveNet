@@ -16,6 +16,7 @@ In short: the figures are drawn **from saved results**. The early stages (Bruker
 |---|---|---|---|
 | Fig. 3 | Main | syn_mosaic | Simulate spectra with known peaks [RUN HERE] -> Network prediction of every spectrum [RUN HERE] -> Fit the known peak model to prediction and target [RUN HERE] -> Evaluate a batch of generated spectra [SAVED RESULT] -> plot [RUN HERE] |
 | Fig. 4 | Main | exp_integration | Bruker raw data to phased FIDs [NOT IN REPO] -> Collect the phased FIDs as vd<exp>/fid_phased.fid [NOT IN REPO] -> Network output for every experiment and delay [SAVED RESULT] -> Integrate the peaks, decay curves and R1 dispersion [RUN HERE] -> plot [RUN HERE] |
+| Fig. 5 | Main | overlap | Network output and global fit of the two overlapping peaks [SAVED RESULT] -> plot [RUN HERE] |
 | Fig. 6 | Main | exp_fits | Bruker raw data to phased FIDs [NOT IN REPO] -> Collect the phased FIDs as vd<exp>/fid_phased.fid [NOT IN REPO] -> Network output for every experiment and delay [SAVED RESULT] -> Peak-model fit per window and field [SAVED RESULT] -> Post-processing of some R1 tables [SAVED RESULT] -> plot [RUN HERE] |
 | Fig. S5 | SI | exp_integration | Bruker raw data to phased FIDs [NOT IN REPO] -> Collect the phased FIDs as vd<exp>/fid_phased.fid [NOT IN REPO] -> Network output for every experiment and delay [SAVED RESULT] -> Integrate the peaks, decay curves and R1 dispersion [RUN HERE] -> plot [RUN HERE] |
 | Fig. S6 | SI | exp_integration | Bruker raw data to phased FIDs [NOT IN REPO] -> Collect the phased FIDs as vd<exp>/fid_phased.fid [NOT IN REPO] -> Network output for every experiment and delay [SAVED RESULT] -> Integrate the peaks, decay curves and R1 dispersion [RUN HERE] -> plot [RUN HERE] |
@@ -106,6 +107,12 @@ In short: the figures are drawn **from saved results**. The early stages (Bruker
    * command: `noise added to the saved 300 R1 table in the original analysis (scripts not in this repository; the result is the saved file)`
    * saved result: data/experimental/fitting/300_predictions/.../r1_decay_fits_rp_fit_v10.csv (columns R1_fit_fixed, R1_fit_err_fixed)
 
+### Lineage `overlap`
+
+1. **Network output and global fit of the two overlapping peaks** [SAVED RESULT]
+   * command: `the fitting script of the original analysis (not in this repository; its results are the saved files)`
+   * saved result: data/experimental/overlap_fit/
+
 ## Figure by figure
 
 ### Fig. 3 (Main): Synthetic data evaluation: example spectrum with sigma band (a), normalized residuals (b), sigma calibration (c), MSE distribution (d), amplitude correlation (e)
@@ -121,6 +128,13 @@ In short: the figures are drawn **from saved results**. The early stages (Bruker
 * lineage: `exp_integration`
 * reads: (a)-(c) data/experimental/processing/prediction_example_300 (experiment 300, delay 0) and spectrum.ft (ppm axis); (d),(e) data/experimental/integration/decays/pred_alanine, pred_histidine; (f),(g) data/experimental/integration/dispersion/*.csv
 * note: The paper figure was touched up after plotting (3.5 x 5.8 in vs 3.5 x 5.5 in here).
+
+### Fig. 5 (Main): Global fits of overlapping peaks, triplet and quartet amplitudes and R1 dispersion
+
+* made by `python analysis/figures/make_figures.py Fig5`, i.e. `cd analysis/experimental && python 6_plot_overlap_fit.py --save --no-show`
+* lineage: `overlap`
+* reads: data/experimental/overlap_fit/ and data/experimental/processing/spectrum.ft
+* note: Drawn from saved results. The published figure was touched up in Inkscape. The points in (d) are exp(-R1*tau) evaluated at the measured delays from the fitted R1, not measured amplitudes.
 
 ### Fig. 6 (Main): Raw vs DL-corrected R1 at 30 ms and 150 ms stabilization delay (a, b) and their uncertainties sigma(R1) (c, d)
 
@@ -322,7 +336,6 @@ In short: the figures are drawn **from saved results**. The early stages (Bruker
 
 * **Fig. 1** Schematic overview of the workflow: drawn figure (not made by code)
 * **Fig. 2** Training loss of the different architectures: not in this repository yet (needs the training loss logs)
-* **Fig. 5** Global fits of overlapping peaks, triplet and quartet amplitudes and R1 dispersion: the original script is not part of this repository yet
 * **Fig. S1** Architecture of JTF-WaveNet: drawn figure (not made by code)
 * **Fig. S2** Vibration-induced phase modulation measured with a vector network analyzer: not in this repository yet (VNA measurement data)
 * **Fig. S3** HRR pulse sequence: drawn figure (not made by code)

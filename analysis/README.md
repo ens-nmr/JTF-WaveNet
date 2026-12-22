@@ -70,6 +70,7 @@ You can start at step 2 or 3: the organized FIDs and the network arrays are ship
 | Script | Draws |
 |---|---|
 | `5_plot_spectra_decays_r1.py` | Fig. 4: spectra, decays, R1 dispersion |
+| `6_plot_overlap_fit.py` | Fig. 5: fit of the overlapping peaks, decays, R1 dispersion (`data/experimental/overlap_fit/`) |
 | `5_plot_r1_figures.py <name>` | R1 profiles and correlations, σ (Fig. 6, S7, S8, S13 to S16); `--list` shows the names |
 | `5_plot_nmrd.py` | NMRD profile, raw vs predicted |
 | `5_plot_decays_per_field.py` | decay curves at every field (S5, S6) |

@@ -2,7 +2,7 @@
 # Experimental analysis from the saved predictions to every figure, saved as SVG in a NEW run folder.
 # (Stages 1-2, NMRPipe and the network, need the raw data and the checkpoint; run them separately, see analysis/README.md.)
 #
-#   bash analysis/experimental/run_all.sh                          # 3 integrate (shipped predictions), 4 fit stage, 5 all plots
+#   bash analysis/experimental/run_all.sh                          # 3 integrate (shipped predictions), 4 fit stage, 5 all plots, 6 Fig. 5
 #   bash analysis/experimental/run_all.sh final_figure profiles    # 4 fit stage + only these R1 figures
 #   bash analysis/experimental/run_all.sh decays                   # 4 fit stage + only the decay figures
 set -e
@@ -17,4 +17,5 @@ if [ $# -eq 0 ]; then FIGS=(all); DECAYS=1; fi
 
 if [ ${#FIGS[@]} -gt 0 ]; then python 5_plot_r1_figures.py "${FIGS[@]}" --run "$RUN"; fi
 if [ $DECAYS -eq 1 ]; then python 5_plot_decays_per_window.py all --run "$RUN"; python 5_plot_decay_overview.py --run "$RUN"; fi
+if [ $# -eq 0 ]; then python 6_plot_overlap_fit.py --save --no-show --out "$RUN"; fi
 echo "Done. Everything is in $RUN"

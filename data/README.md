@@ -10,6 +10,7 @@ data/
 │   ├── bruker/<n>/                         only if you add the Bruker folders (input of 1a_nmrpipe.sh)
 │   └── phased_fids/<n>/                    only if you run 1a_nmrpipe.sh (input of 1b_organize_fids.py)
 ├── experimental/
+│   ├── overlap_fit/                        spectra, fit parameters and R1 table of Fig. 5
 │   ├── processing/
 │   │   ├── predictions_all_fields/         the network arrays for ALL 58 experiments (see below)
 │   │   ├── prediction_example_300/         experiment 300, delay 0, ckpt-214 output: the spectrum of Fig. 4 (a-c)
