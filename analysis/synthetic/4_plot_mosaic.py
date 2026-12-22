@@ -175,6 +175,7 @@ def apply_cfg(cfg: dict) -> None:
 def show_and_save(fig: plt.Figure, name: str, out_dir: Path) -> None:
     if CFG.SAVE:
         out_dir.mkdir(parents=True, exist_ok=True)
+        fig.tight_layout()
         fig.savefig(out_dir / f"{name}.svg", format="svg", bbox_inches="tight")
         print(f"Saved: {out_dir / name}.svg")
     if CFG.INTERACTIVE:
@@ -554,11 +555,13 @@ def plot_5panel_mosaic_one(
         ["(b)", "(c)"],
         ["(d)", "(e)"],
     ],
-    figsize=(3.5,7.5),
+    figsize=(5,7.5),
     gridspec_kw={
         "height_ratios": [2.6, 1, 1],   # makes (a) larger
-        "hspace": 0.5                  # reduces vertical spacing
+        "hspace": 0.5,                  # reduces vertical spacing
+        "wspace": 0.45
     }
+
     )
 
     # Panel labels
